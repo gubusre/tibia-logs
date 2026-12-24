@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Voz · Tibia Logs</title>
+<meta name="description" content="Voz: light voice chat for Tibia teams. Download for Windows, macOS and Linux.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ebe9e3,#151514);--panel:light-dark(#f8f7f3,#1e1e1c);--line:light-dark(#d1cec4,#36352f);--ink:light-dark(#1b1b19,#ecebe6);--mut:light-dark(#5a5852,#a8a59c);--band:light-dark(#1b1b19,#0b0b0a);--acc:light-dark(#b8261f,#e5483e);--mana:light-dark(#2350c8,#6b92f2)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif}
+h1,h2{line-height:1.1;margin:0}
+a{color:var(--mana)}
+.wrap{max-width:760px;margin:0 auto;padding:0 18px}
+header{background:var(--band);color:#eeede8;border-top:6px solid var(--acc);padding:20px 0 24px}
+header a{color:#cfcdc6;font-size:15px}
+h1{font-size:44px;font-weight:800;margin-top:14px}
+header p{margin:4px 0 0;color:#b9b7af}
+main.wrap{padding-top:24px;padding-bottom:48px}
+.os{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;padding:16px;background:var(--panel);border:1px solid var(--line);border-bottom-width:0}
+.os:first-child{border-radius:10px 10px 0 0}
+.os:last-child{border-radius:0 0 10px 10px;border-bottom-width:1px}
+.os h2{font-size:22px}
+.os p{margin:2px 0 0;color:var(--mut);font-size:15px}
+.btn{display:inline-block;min-height:44px;padding:9px 20px;border:2px solid var(--acc);border-radius:8px;color:var(--ink);font-weight:700;text-decoration:none}
+.here .btn{background:var(--acc);color:#fff}
+.btn:hover{text-decoration:underline}
+section{margin-top:32px}
+section h2{font-size:26px;margin-bottom:8px}
+li{margin:6px 0}
+footer{margin-top:36px;color:var(--mut);font-size:15px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a href="../">← Tibia Logs</a>
+  <h1>Voz</h1>
+  <p>Light voice chat for the team</p>
+</div></header>
+<main class="wrap">
+  <div>
+    <div class="os" data-os="win"><div><h2>Windows</h2><p>Windows 10 / 11, 64-bit<span data-ver="-setup.exe"></span></p><p><a href="#warn">Windows may warn you. It is safe, see how</a></p></div><a class="btn" data-ext="-setup.exe">Download for Windows</a></div>
+    <div class="os" data-os="mac"><div><h2>macOS</h2><p>Apple Silicon (M1 or newer)<span data-ver=".dmg"></span></p><p><a href="#mac">First time you open it</a></p></div><a class="btn" data-ext=".dmg">Download for macOS</a></div>
+    <div class="os" data-os="linux"><div><h2>Linux</h2><p>Most distributions<span data-ver=".AppImage"></span></p><p><a data-ext=".deb">.deb for Ubuntu and Debian</a></p></div><a class="btn" data-ext=".AppImage">Download AppImage</a></div>
+  </div>
+  <p>Already installed? The app updates itself.</p>
+
+  <section id="warn">
+    <h2>Windows warns about the app?</h2>
+    The app is not signed (signing costs money), so Windows can be careful with it. It is a false alarm.
+    <ol>
+      <li><b>The browser says it "is not commonly downloaded"</b>: in Edge click <i>…</i> → <i>Keep</i> → <i>Show more</i> → <i>Keep anyway</i>. In Chrome click <i>Keep</i>.</li>
+      <li><b>"Windows protected your PC"</b>: click <i>More info</i> → <i>Run anyway</i>.</li>
+      <li><b>Defender deletes it</b> (for example "Bearfoos"): open <i>Windows Security</i> → <i>Virus &amp; threat protection</i> → <i>Protection history</i>, click the Voz item → <i>Actions</i> → <i>Allow on device</i>. Then download it again from this page.</li>
+    </ol>
+  </section>
+  <section id="mac">
+    <h2>macOS says it cannot be opened?</h2>
+    Right-click the app → <i>Open</i> → <i>Open</i>. Only the first time.
+  </section>
+  <footer><a href="https://github.com/gubusre/voz-downloads/releases">Older versions</a> · © 2026 Guillem Busquets. All rights reserved.</footer>
+</main>
+<script>
+// Cada botón apunta al instalador más nuevo de su sistema: no todas las versiones salen para todos.
+// Mientras GitHub no responda (o si falla), lleva a la página de Releases.
+const links = document.querySelectorAll('[data-ext]');
+for (const a of links) a.href = 'https://github.com/gubusre/voz-downloads/releases/latest';
+const os = /Android|iPhone|iPad/.test(navigator.userAgent) ? '' : /Mac/.test(navigator.platform) ? 'mac' : /Linux/.test(navigator.platform) ? 'linux' : 'win';
+if (os) document.querySelector(`[data-os="${os}"]`).classList.add('here');
+fetch('https://api.github.com/repos/gubusre/voz-downloads/releases?per_page=30').then(r => r.json()).then(list => {
+  const rel = list.filter(r => !r.prerelease && !r.draft);
+  for (const a of links) {
+    const r = rel.find(x => x.assets.some(f => f.name.endsWith(a.dataset.ext)));
+    if (!r) continue;
+    a.href = r.assets.find(f => f.name.endsWith(a.dataset.ext)).browser_download_url;
+    const v = document.querySelector(`[data-ver="${a.dataset.ext}"]`);
+    if (v) v.textContent = ` · version ${r.tag_name.replace(/^v/, '')}`;
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>

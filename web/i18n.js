@@ -9,7 +9,7 @@
 const D = {
   // cabecera, menú y estados
   "Análisis de cazas, ranking de habilidad y market · Peloria": "Hunt analysis, skill ranking and market · Peloria",
-  "Secciones": "Sections",
+  "Secciones": "Sections", "Descargar Voz": "Download Voz",
   "Subir": "Upload", "Sesiones": "Sessions", "Lugares": "Places", "Personajes": "Characters", "Calculadoras": "Calculators", "Bichos": "Creatures", "Ajustes": "Settings",
   "Conectando con la base de datos…": "Connecting to the database…",
   "Base de datos conectada": "Database connected",
