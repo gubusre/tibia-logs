@@ -72,7 +72,8 @@
   const pass = /^#voz=([\w.-]+)(?:&ir=([\w-]+))?$/.exec(location.hash);
   if (pass) history.replaceState(null, '', '#' + (pass[2] || 'tu'));
   async function enter() {
-    if (pass) {
+    // el dueño que ya ha entrado con su contraseña sigue como dueño: el pase le daría la cuenta de un jugador
+    if (pass && !((await sb.auth.getSession()).data.session && (await sb.rpc('es_dueno')).data === true)) {
       const { data, error } = await sb.functions.invoke('entrar-voz', { body: { ticket: pass[1] } });
       const r = error ? { error } : await sb.auth.verifyOtp({ type: 'magiclink', token_hash: data.token_hash });
       if (r.error) window.TL_NUBE.passError = true;
