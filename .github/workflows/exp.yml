@@ -1,0 +1,28 @@
+name: Exp diaria
+on:
+  schedule:
+    - cron: '47 9 * * *'   # UTC: 10:47 en invierno y 11:47 en verano (Madrid), tras el server save
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: exp
+jobs:
+  exp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 programa/subir.py
+        env:
+          SUPABASE_URL: https://fukbfcsclsxapbkqyfnc.supabase.co
+          SUPABASE_SECRET: ${{ secrets.SUPABASE_SECRET }}
+      # GitHub apaga las tareas programadas de un repositorio público sin cambios en 60 días
+      - name: Señal de vida mensual
+        run: |
+          mes=$(date +%Y-%m)
+          if [ "$(cat .ultimo-mes 2>/dev/null)" != "$mes" ]; then
+            echo "$mes" > .ultimo-mes
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add .ultimo-mes && git commit -m "Señal de vida $mes" && git push
+          fi

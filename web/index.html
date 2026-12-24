@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tibia Logs</title>
+<meta name="description" content="Web para analizar cazas de Tibia a partir del Server Log, el Local Chat y los analysers del cliente. Guarda personajes, sesiones y sus logs, hace un ranking de habilidad con colores al estilo de Warcraft Logs, compara la exp, el profit y los bichos por hora de cada lugar de caza, sigue el profit por hora y el efecto de los cambios de equipo, y muestra la exp ganada por el team, la guild y todos los mundos. Tiene un resumen propio con el estilo de juego, teams privados para analizar cada party, una calculadora que compara el daño de skill, ataque, crítico y armor penetration, seguimiento de precios del market y una tabla de bichos. Diseño oscuro de piedra con los rojos y azules de vida y maná.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans+SC:wght@700;800&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ebe9e3,#151514);--panel:light-dark(#f8f7f3,#1e1e1c);--panel2:light-dark(#e2dfd7,#282825);--line:light-dark(#d1cec4,#36352f);--ink:light-dark(#1b1b19,#ecebe6);--mut:light-dark(#5a5852,#a8a59c);--band:light-dark(#1b1b19,#0b0b0a);--bandink:#eeede8;--acc:light-dark(#b8261f,#e5483e);--accink:#fff;--mana:light-dark(#2350c8,#6b92f2);--good:light-dark(#1d7a2b,#4cc760);--warn:light-dark(#9a5b00,#f0a640);--c1:light-dark(#257de0,#338ced);--c2:light-dark(#f47230,#e76624);--c3:light-dark(#00b894,#00a888);--c4:light-dark(#f2a600,#d28e05);--p-grey:light-dark(#75736d,#9d9d9d);--p-green:light-dark(#1f8a12,#46d84f);--p-blue:light-dark(#0b63c4,#3d93f5);--p-purple:light-dark(#7c32c9,#b56cf5);--p-orange:light-dark(#c25e00,#ff8a1c);--p-gold:light-dark(#9a7a0c,#e5cc80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:lining-nums tabular-nums}
+h1,h2,h3,h4{font-family:"Alegreya Sans SC","Alegreya Sans",system-ui,sans-serif;line-height:1.05;margin:0}
+h2{font-size:clamp(30px,4vw,44px);font-weight:800}h3{font-size:24px;font-weight:800;margin:28px 0 10px}h4{font-size:19px;margin:18px 0 8px}
+a{color:var(--mana)}pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{background:var(--band);color:var(--bandink);border-top:6px solid var(--acc)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 24px;padding-top:22px;padding-bottom:14px}
+.brand h1{font-size:clamp(34px,5vw,52px);font-weight:800;letter-spacing:.5px}
+.brand h1 span{color:var(--acc)}
+.brand p{margin:4px 0 0;color:#b9b7af;font-size:16px}
+.status{display:flex;gap:8px;align-items:center;font-size:15px;color:#cfcdc6}
+.topr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.top .seg.lang{background:transparent;border-color:#5a5853}.top .seg.lang button{color:#e6e3dc;padding:7px 12px;font-size:14px;min-height:36px}.top .seg.lang button[aria-pressed=true]{background:var(--acc);color:var(--accink)}
+.dot{width:10px;height:10px;border-radius:50%;background:#888;display:inline-block}
+.dot.on{background:#4cc760}.dot.off{background:#e5483e}
+nav.tabs{background:var(--band);border-bottom:1px solid #2f2e2a}
+@media(min-width:900px){nav.tabs{position:sticky;top:0;z-index:20}}
+nav.tabs .wrap{display:flex;gap:2px;overflow-x:auto}
+nav.tabs a{flex:none;color:#cfcdc6;text-decoration:none;padding:12px 14px;min-height:44px;font-weight:700;border-bottom:3px solid transparent;font-size:16px}
+nav.tabs a:hover{color:#fff}
+nav.tabs a[hidden]{display:none}
+nav.tabs a.mine{margin-left:auto}
+nav.tabs a[aria-current=page]{color:#fff;border-bottom-color:var(--acc)}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>Tibia <span>Logs</span></h1>
+      <p>Análisis de cazas, ranking de habilidad y market · Peloria</p>
+    </div>
+    <div class="topr"><div class="status"><span class="dot" id="dbdot"></span><span id="dbtext">Conectando con la base de datos…</span></div>
+    <button type="button" id="acct" class="tiny" data-noi18n hidden></button>
+    <div class="seg lang" role="group" aria-label="Idioma / Language"><button type="button" data-glang="es" aria-pressed="true" lang="es">Español</button><button type="button" data-glang="en" aria-pressed="false" lang="en">English</button></div></div>
+  </div>
+</header>
+<nav class="tabs" aria-label="Secciones">
+  <div class="wrap" id="navrow">
+    <a href="#ranking" data-v="ranking">Ranking</a>
+    <a href="#exp" data-v="exp">Exp</a>
+    <a href="#tu" data-v="tu" class="mine">Tu log</a>
+    <a href="#teams" data-v="teams" hidden>Teams</a>
+    <a href="#subir" data-v="subir" hidden>Subir</a>
+    <a href="#sesiones" data-v="sesiones" hidden>Sesiones</a>
+    <a href="#lugares" data-v="lugares" hidden>Lugares</a>
+    <a href="#market" data-v="market" hidden>Market</a>
+    <a href="#calculadoras" data-v="herramientas" hidden>Herramientas</a>
+  </div>
+</nav>
+
+<style>
+main{padding:26px 0 60px}
+.lead{color:var(--mut);max-width:70ch;margin:8px 0 18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.sty{margin:0}.sty dt{font-weight:700;margin-top:10px}.sty dt:first-child{margin-top:0}.sty dd{margin:2px 0 0}.chk{border:0;padding:0;margin:14px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:8px}.chk legend{font-weight:700;margin-bottom:6px}.chk label{display:flex;gap:8px;align-items:center;min-height:32px}.chk input{width:auto;min-height:0}
+.dcg{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:8px 10px;align-items:center;max-width:720px;margin-top:14px}.dcg input,.dcg select{width:100%;min-width:0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut);font-weight:700}
+label.f span{font-weight:400}
+input[type=range]{accent-color:var(--acc);padding:0;border:0;background:none}
+input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
+table.rk td:nth-child(2){min-width:12em}
+table.rk td,table.rk th{padding:8px 7px}
+input,select,textarea,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:9px 10px;min-height:44px}
+textarea{width:100%;min-height:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--mana);outline-offset:2px}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:9px 16px;min-height:44px;cursor:pointer;font-weight:700}
+button:hover{border-color:var(--mut)}
+button.primary{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+button.ghost{background:none}
+button:disabled{opacity:.5;cursor:not-allowed}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:14px;color:var(--mut);font-weight:700;white-space:nowrap}
+td.n,th.n{text-align:right}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--panel2)}
+.muted{color:var(--mut)}.small{font-size:14px}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--panel2);color:var(--mut);white-space:nowrap}
+.tag.acc{background:var(--acc);color:var(--accink)}
+.sc{font-weight:800;font-size:18px}
+.p-grey{color:var(--p-grey)}.p-green{color:var(--p-green)}.p-blue{color:var(--p-blue)}.p-purple{color:var(--p-purple)}.p-orange{color:var(--p-orange)}.p-gold{color:var(--p-gold)}.p-na{color:var(--mut)}
+.big{font-size:30px;font-weight:800;line-height:1}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin:14px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font-size:26px;line-height:1.1}
+.kpi>span{font-size:14px;color:var(--mut)}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.bar i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--c1);min-width:2px}
+.bar .tr{background:var(--panel2);border-radius:4px}
+.note{border-left:4px solid var(--acc);padding:8px 12px;background:var(--panel);border-radius:0 8px 8px 0;margin:12px 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:var(--bandink);padding:10px 16px;border-radius:8px;z-index:50;max-width:92vw;box-shadow:0 4px 18px #0006}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+details>summary{cursor:pointer;font-weight:700;min-height:32px}
+.chart .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut);margin-bottom:6px}
+.chart .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.chart .plot{position:relative}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart .tip{position:absolute;pointer-events:none;background:var(--band);color:var(--bandink);font-size:14px;padding:6px 9px;border-radius:6px;white-space:nowrap;z-index:5}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:22px;text-align:center;background:var(--panel)}
+.drop.over{border-color:var(--acc)}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);max-width:440px}
+dialog::backdrop{background:#0008}
+.ai{white-space:normal}
+.times table{width:auto}.times th{text-align:left;font-weight:600;padding-right:18px}.times td{padding-right:14px}
+.explain p,.explain li{max-width:76ch}.explain h4:first-of-type{margin-top:14px}.explain .mlist{list-style:none;padding:0;margin:8px 0}.explain .mlist li{padding:8px 0;border-top:1px solid var(--line)}.explain .mlist li:first-child{border-top:0}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;border-radius:0;background:none;padding:10px 18px}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--accink)}
+.fs{border:0;padding:0;margin:14px 0 0}
+.fs legend{font-weight:700;font-size:15px;padding:0;margin-bottom:6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--line);border-radius:99px;min-height:40px;cursor:pointer;background:var(--panel);font-size:15px;font-weight:500}
+.chip:has(input:checked),.chip.on{border-color:var(--acc)}
+.chip input{width:18px;height:18px;min-height:0;accent-color:var(--acc)}
+button.tiny{min-height:32px;padding:2px 10px;font-size:13px}
+.bed{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--p-grey);vertical-align:middle}
+.bed.be-green{background:#2e9e44}.bed.be-yellow{background:#d9a400}
+tr.mine td{background:var(--panel2)}
+table.exrk td{padding:7px 8px}
+.exrk .sm{display:none}
+@media(max-width:600px){.exrk .hm{display:none}.exrk .sm{display:inline}.exrk .tr{display:none}.seg button{padding:10px 14px}}
+.ai h4{margin-top:14px}
+.rkc{display:none;gap:8px}
+@media(max-width:600px){.rkt{display:none}.rkc{display:grid}}
+.rcard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-decoration:none;color:inherit;padding:12px 14px}
+.rcard .rb{display:flex;flex-direction:column;gap:3px}
+.rcard .rn{font-weight:800;font-size:18px;min-width:1.4em;text-align:center}
+.up{color:var(--good);font-weight:700}.down{color:var(--warn);font-weight:700}
+.lbar{height:6px;margin-top:8px;border-radius:4px;background:var(--panel2)}.lbar i{display:block;height:6px;border-radius:4px;background:var(--c1)}
+.segl a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;text-decoration:none;color:var(--ink);font-weight:700}
+.segl a[aria-current=page]{background:var(--acc);color:var(--accink)}
+details.panel>summary{min-height:36px;display:flex;align-items:center}
+</style>
+<main>
+  <div class="wrap" id="view">
+    <h2>Ranking de habilidad</h2>
+    <p class="lead">Cargando personajes y sesiones…</p>
+  </div>
+</main>
+
+<dialog id="dlg"><p id="dlgtext"></p><div class="row"><button id="dlgno">Cancelar</button><button id="dlgyes" class="primary">Sí, seguir</button></div></dialog>
+
+<script src="supabase.js"></script>
+<script src="config.js"></script>
+<script src="nube.js"></script>
+<script src="engine.js"></script>
+<script src="calc.js"></script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
