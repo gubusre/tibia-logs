@@ -12,17 +12,16 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      # solo dice sí o no: ningún valor llega al registro
-      - name: Comprobar la clave
-        run: |
-          echo "SUPABASE_SECRET: ${{ secrets.SUPABASE_SECRET != '' }}"
-          echo "en otro secreto: ${{ contains(toJSON(secrets), 'sb_secret_') }}"
-          echo "en variables: ${{ contains(toJSON(vars), 'sb_secret_') }}"
-          echo "con otro nombre: SUPABASE_SECRET_KEY ${{ secrets.SUPABASE_SECRET_KEY != '' }}, SUPABASE_KEY ${{ secrets.SUPABASE_KEY != '' }}, variable ${{ vars.SUPABASE_SECRET != '' }}"
-      - run: python3 programa/subir.py
+      # La clave se busca por su forma (sb_secret_…), se llame como se llame el secreto. No se escribe en el registro.
+      - run: |
+          SUPABASE_SECRET=$(jq -r '[.[] | capture("(?<k>sb_secret_[A-Za-z0-9_-]+)").k][0] // empty' <<<"$SECRETOS")
+          export SUPABASE_SECRET
+          unset SECRETOS
+          if [ -z "$SUPABASE_SECRET" ]; then echo "::error::Ningún secreto del repositorio contiene una clave sb_secret_"; exit 1; fi
+          python3 programa/subir.py
         env:
           SUPABASE_URL: https://fukbfcsclsxapbkqyfnc.supabase.co
-          SUPABASE_SECRET: ${{ secrets.SUPABASE_SECRET }}
+          SECRETOS: ${{ toJSON(secrets) }}
       # GitHub apaga las tareas programadas de un repositorio público sin cambios en 60 días
       - name: Señal de vida mensual
         run: |
