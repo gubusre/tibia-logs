@@ -12,6 +12,13 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      # solo dice sí o no: ningún valor llega al registro
+      - name: Comprobar la clave
+        run: |
+          echo "SUPABASE_SECRET: ${{ secrets.SUPABASE_SECRET != '' }}"
+          echo "en otro secreto: ${{ contains(toJSON(secrets), 'sb_secret_') }}"
+          echo "en variables: ${{ contains(toJSON(vars), 'sb_secret_') }}"
+          echo "con otro nombre: SUPABASE_SECRET_KEY ${{ secrets.SUPABASE_SECRET_KEY != '' }}, SUPABASE_KEY ${{ secrets.SUPABASE_KEY != '' }}, variable ${{ vars.SUPABASE_SECRET != '' }}"
       - run: python3 programa/subir.py
         env:
           SUPABASE_URL: https://fukbfcsclsxapbkqyfnc.supabase.co
