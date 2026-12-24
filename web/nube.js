@@ -2,7 +2,7 @@
 (function () {
   const cfg = window.TL_CONFIG || {};
   const sb = cfg.url && cfg.key && window.supabase
-    ? window.supabase.createClient(cfg.url, cfg.key, { auth: { flowType: 'pkce', detectSessionInUrl: true } }) : null;
+    ? window.supabase.createClient(cfg.url, cfg.key, { auth: { detectSessionInUrl: false } }) : null;
   const T = () => sb.from('docs');
   const PAGE = 500;
   const fail = e => Object.assign(new Error(e.message || 'error'), { code: e.code === '42501' ? 'permission_denied' : e.code || 'unavailable' });
@@ -68,7 +68,18 @@
     }
   };
 
-  const session = sb ? sb.auth.getSession().then(r => r.data.session) : Promise.resolve(null);
+  // Voz abre la web con #voz=<pase>[&ir=<página>]: se cambia por una sesión y se quita de la dirección
+  const pass = /^#voz=([\w.-]+)(?:&ir=([\w-]+))?$/.exec(location.hash);
+  if (pass) history.replaceState(null, '', '#' + (pass[2] || 'tu'));
+  async function enter() {
+    if (pass) {
+      const { data, error } = await sb.functions.invoke('entrar-voz', { body: { ticket: pass[1] } });
+      const r = error ? { error } : await sb.auth.verifyOtp({ type: 'magiclink', token_hash: data.token_hash });
+      if (r.error) window.TL_NUBE.passError = true;
+    }
+    return (await sb.auth.getSession()).data.session;
+  }
+  const session = sb ? Promise.resolve().then(enter) : Promise.resolve(null);
   const user = {
     id: async () => { const s = await session; return s ? s.user.id : null; },
     isOwner: async () => {
@@ -90,9 +101,10 @@
       throw new Error('no disponible: ' + k);
     },
     session,
-    login: async () => {
-      const { error } = await sb.auth.signInWithOAuth({ provider: cfg.login, options: { redirectTo: location.origin + location.pathname } });
+    login: async (email, password) => {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw fail(error);
+      location.reload();
     },
     logout: async () => { await sb.auth.signOut({ scope: 'local' }); location.reload(); }
   };

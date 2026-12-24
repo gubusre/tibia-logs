@@ -144,7 +144,7 @@ async function initDb() {
   S.role = user && await user.isOwner() ? 'owner' : 'guest';
   const own = S.role === 'owner';
   acctBtn();
-  try { const h = sessionStorage.getItem('tl-volver'); sessionStorage.removeItem('tl-volver'); if (h && S.uid) location.hash = h; } catch (e) { /* sin almacenamiento */ }
+  if (window.TL_NUBE.passError) toast(L('El enlace de Voz ha caducado: vuelve a pulsar Tibia Logs en Voz', 'The Voz link has expired: press Tibia Logs in Voz again'));
   subCol('pub', 'pub');
   if (own) {
     subCol('chars', 'chars'); subCol('sessions', 'sessions'); subCol('links', 'links');
@@ -256,6 +256,13 @@ async function syncRun() {
   for (const [id, m] of Object.entries(await have('expmeta'))) {
     const track = pubTrack((full[id] || m).track);
     if (canon(track) !== canon(m.track || {})) { await put('expmeta/' + id, Object.assign({}, m, { track })); await sleep(60); }
+  }
+  // quien entra desde Voz trae su main verificado: su cuenta se une sola con esa ficha
+  for (const [uid, c] of Object.entries(await have('cuentas'))) {
+    const cid = slug(c.main || '');
+    if (c.no || S.links[uid] || !S.chars[cid] || Object.values(S.links).some(l => !l.off && (l.chars || []).includes(cid))) continue;
+    const l = { chars: [cid], at: new Date().toISOString() };
+    await put('links/' + uid, l); S.links = Object.assign({}, S.links, { [uid]: l });
   }
   for (const [uid, l] of Object.entries(S.links)) {
     const w = personDocs(l.off ? [] : l.chars || []), base = `people/${uid}`;
@@ -899,7 +906,10 @@ function bindPeople() {
     const uid = b.dataset.unlink;
     if (!(await ask(L('¿Quitar el acceso? Deja de ver sus cazas aquí; tus datos no se tocan.', 'Remove access? They stop seeing their hunts here; your data is not touched.')))) return;
     const l = Object.assign({}, S.links[uid], { off: true });
-    try { await put('links/' + uid, l); S.links = Object.assign({}, S.links, { [uid]: l }); await syncNow(); toast(L('Acceso quitado', 'Access removed')); } catch (e) { writeErr(e); }
+    try {
+      const c = await S.db.doc('cuentas/' + uid).get();
+      if (c.exists) await put('cuentas/' + uid, Object.assign({}, c.data(), { no: true })); // que no se vuelva a unir sola
+      await put('links/' + uid, l); S.links = Object.assign({}, S.links, { [uid]: l }); await syncNow(); toast(L('Acceso quitado', 'Access removed')); } catch (e) { writeErr(e); }
     render();
   });
   $('#lkForm').onsubmit = async e => {
@@ -940,15 +950,18 @@ function bindAskPub(id) {
 }
 // entrar y salir (la cuenta la lleva nube.js)
 function bindLogin() {
-  $$('[data-login]').forEach(b => b.onclick = async () => {
-    try { sessionStorage.setItem('tl-volver', '#tu'); await window.TL_NUBE.login(); } catch (e) { toast(L('No se pudo entrar: ', 'Could not sign in: ') + (e.message || '')); }
-  });
+  const f = $('#pwForm'); if (!f) return;
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(f);
+    try { await window.TL_NUBE.login(String(fd.get('email')).trim(), String(fd.get('pw'))); } catch (err) { toast(L('Correo o contraseña incorrectos', 'Wrong email or password')); }
+  };
 }
 function acctBtn() {
   const b = $('#acct'); if (!b || !S.db) return;
   const on = !!S.uid;
   b.hidden = false; b.textContent = on ? L('Salir', 'Sign out') : L('Entrar', 'Sign in');
-  if (on) b.onclick = () => window.TL_NUBE.logout(); else { b.dataset.login = ''; bindLogin(); }
+  b.onclick = () => { if (on) window.TL_NUBE.logout(); else location.hash = 'tu'; };
 }
 VIEWS.tu = function () {
   const v = $('#view'), title = esc(mainName() || L('Tu log', 'Your log'));
@@ -960,7 +973,12 @@ VIEWS.tu = function () {
   v.innerHTML = `<h2>${title}</h2><p class="lead">${L('Aquí verás tus cazas y tu evaluación, en privado.', 'Here you will see your hunts and your evaluation, in private.')}${S.uid ? ' ' + L('Falta unir tu cuenta con tu personaje.', 'Your account still has to be linked to your character.') : ''}</p>
       ${S.uid ? `<div class="panel"><p>${L('Copia tu código y mándaselo a quien lleva la web, desde Voz, para que sepa que eres tú.', 'Copy your code and send it to the person who runs this site, through Voz, so they know it is you.')}</p>
         <button id="uidCopy" class="primary">${L('Copiar mi código', 'Copy my code')}</button><div id="uidBox"></div></div>`
-        : `<div class="panel"><p>${L('Entra con tu cuenta de Discord. Solo hace falta para ver lo tuyo: el ranking y la exp los ve cualquiera.', 'Sign in with your Discord account. It is only needed to see your own data: anyone can see the ranking and the exp.')}</p><button class="primary" data-login>${L('Entrar con Discord', 'Sign in with Discord')}</button></div>`}`;
+        : `<div class="panel"><p>${L('Abre Voz y pulsa <b>Tibia Logs</b>: entras solo, sin contraseña. Solo hace falta para ver lo tuyo: el ranking y la exp los ve cualquiera.', 'Open Voz and press <b>Tibia Logs</b>: you are signed in automatically, with no password. It is only needed to see your own data: anyone can see the ranking and the exp.')}</p>
+        <p><a href="https://gubusre.github.io/voz-downloads/" target="_blank" rel="noopener">${L('Descargar Voz', 'Download Voz')}</a></p></div>
+        <details><summary>${L('Entrar con contraseña (quien lleva la web)', 'Sign in with a password (site owner)')}</summary><form class="panel" id="pwForm"><div class="row">
+          <label class="f">${L('Correo', 'Email')}<input name="email" type="email" autocomplete="username" required></label>
+          <label class="f">${L('Contraseña', 'Password')}<input name="pw" type="password" autocomplete="current-password" required></label>
+          <button>${L('Entrar', 'Sign in')}</button></div></form></details>`}`;
     bindLogin();
     if ($('#uidCopy')) $('#uidCopy').onclick = async () => {
       try { await navigator.clipboard.writeText(S.uid); toast(L('Código copiado', 'Code copied')); }
