@@ -118,6 +118,7 @@ function subCol(path, key) {
     if (key === 'items') for (const id of Object.keys(o)) subSnaps(id);
     if (S.loaded.pub) setDb('on', 'Base de datos conectada');
     if (S.role === 'owner' && ['chars', 'sessions', 'links'].includes(key)) syncSoon();
+    vozSoon();
     scheduleRender();
   }, err => { setDb('off', 'La base de datos no responde (' + err.code + ')'); });
 }
@@ -154,7 +155,7 @@ async function initDb() {
   } else { S.loaded.chars = S.loaded.sessions = true; }
   db.doc(own ? 'config/settings' : 'pubcfg/settings').onSnapshot(snap => {
     S.settings = snap.exists ? snap.data() : null;
-    if (!snap.metadata.fromCache) { S.loaded.settings = true; if (own) syncSoon(); }
+    if (!snap.metadata.fromCache) { S.loaded.settings = true; if (own) { syncSoon(); vozSoon(); } }
     scheduleRender();
   }, () => {});
   db.collection('expmeta').orderBy('updated', 'desc').limit(1).onSnapshot(snap => {
@@ -1572,6 +1573,7 @@ function fullSummaryHtml(f) {
 }
 
 // junta el resultado de un análisis con la sesión que había (o con una nueva)
+const ownLog = p => !!(p && p.owner && p.src && p.src.server);
 function buildSession(old, r, keep, vocs, meta) {
   const ses = Object.assign({}, old, {
     date: old.date || meta.date, hunt: old.hunt || meta.hunt || 'Sin caza', notes: [old.notes, meta.notes].filter(Boolean).join(' · '),
@@ -1583,14 +1585,17 @@ function buildSession(old, r, keep, vocs, meta) {
     players: Object.assign({}, old.players || {})
   });
   if (meta.raw) ses.raws = [...(old.raws || []), meta.raw];
+  if (meta.voz) { ses.voz = [...(old.voz || []), meta.voz]; ses.utc = old.utc || meta.utc; }
   if (r.party) ses.party = { dur: r.party.dur, loot: r.party.loot, supplies: r.party.supplies, balance: r.party.balance, lootType: r.party.lootType, members: r.party.members.length };
   if (r.pulls && (!old.pulls || r.pulls.fightS + r.pulls.downS > old.pulls.fightS + old.pulls.downS)) ses.pulls = r.pulls;
   if (r.kills && Object.keys(r.kills).length) ses.kills = r.kills;
   for (const [id, p] of Object.entries(r.P)) {
     if (!keep.has(id)) continue;
     const prev = ses.players[id] || {};
+    if (ownLog(prev) && !ownLog(p)) continue;
     const np = Object.assign({}, prev, p, { src: Object.assign({}, prev.src || {}, p.src || {}) });
     if (prev.m && p.m) np.m = Object.assign({}, prev.m, Object.fromEntries(Object.entries(p.m).filter(([, v]) => v != null)));
+    if (ownLog(p)) delete np.src.spectator;
     if (vocs[id]) np.voc = vocs[id];
     ses.players[id] = np;
   }
@@ -1666,7 +1671,7 @@ async function recalcSession(sid) {
   if (!s || !s.raws || !s.raws.length) return false;
   const keep = new Set(Object.keys(s.players || {}));
   const vocs = {}; for (const [id, p] of Object.entries(s.players || {})) if (p.voc) vocs[id] = p.voc;
-  let ses = { date: s.date, hunt: s.hunt, type: s.type, notes: s.notes, title: s.title, summary: s.summary, teamNotes: s.teamNotes, ai: s.ai, created: s.created, raws: s.raws, realS: s.realS, players: {} };
+  let ses = { date: s.date, hunt: s.hunt, type: s.type, notes: s.notes, title: s.title, voz: s.voz, utc: s.utc, summary: s.summary, teamNotes: s.teamNotes, ai: s.ai, created: s.created, raws: s.raws, realS: s.realS, players: {} };
   Object.keys(ses).forEach(k => ses[k] === undefined && delete ses[k]);
   const tls = {}, raws = [];
   const levels = {}; for (const [id, p] of Object.entries(s.players || {})) if (p.level) levels[id] = p.level;
@@ -1688,7 +1693,7 @@ async function recalcSession(sid) {
     raws.push(h ? Object.assign({}, rw, { a: h.a, b: h.b }) : rw);
     const r = analyzeHunt(L, h, { owner: rw.owner, analysers: rw.ana, items, levels, realS: s.realS || null });
     ses = buildSession(ses, r, keep, vocs, { date: s.date, hunt: s.hunt, type: s.type });
-    for (const [cid, tl] of Object.entries(r.tls || {})) if (tl && keep.has(cid)) tls[cid] = tl;
+    for (const [cid, tl] of Object.entries(r.tls || {})) if (tl && keep.has(cid) && (!tls[cid] || ownLog(r.P[cid]))) tls[cid] = tl;
   }
   for (const [id, p] of Object.entries(s.players || {})) if (!ses.players[id]) ses.players[id] = p;
   ses.raws = raws; ses.recalc = new Date().toISOString();
@@ -1696,6 +1701,68 @@ async function recalcSession(sid) {
   S.tl = {};
   await put('sessions/' + sid, ses);
   return true;
+}
+
+/* ---------- cazas que manda Voz ----------
+   La función recibir-caza comprueba la firma y las deja en vozin/<id> (solo las lee el dueño). Aquí se leen
+   igual que una subida a mano y se guardan como sesión. Si un compañero ya mandó la misma caza, se juntan. */
+async function vozHunt(c) {
+  const items = [];
+  for (const x of c.sources) {
+    const u8 = new Uint8Array(await new Response(new Blob([unb64(x.data)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', u8))].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (h !== x.sha256) throw new Error('un log no cuadra con su firma');
+    items.push(makeItem(x.name || KIND_LABEL[x.kind] || x.kind, new TextDecoder().decode(u8), null, x.kind));
+  }
+  const owner = (c.player.char && c.player.char.name) || c.player.main, st = settings(), w = c.window;
+  const L0 = upLogs(items, w ? w.from.slice(0, 10) : '');
+  const H = L0.events.length || L0.casts.length ? E.findHunts({ events: L0.events, casts: L0.casts, cover: L0.cover, chatCover: L0.chatCover, settings: st }) : [];
+  H.forEach(h => { h.date = L0.dated ? new Date(h.a * 1000).toISOString().slice(0, 10) : ''; });
+  // la partida de la caza: la que más coincide con su rato
+  const sec = t => Date.parse(t + 'Z') / 1000, win = w ? [sec(w.from), sec(w.to)] : null;
+  const over = h => win ? Math.min(h.b, win[1]) - Math.max(h.a, win[0]) : h.b - h.a;
+  const h = H.filter(x => over(x) > 0).sort((a, b) => over(b) - over(a))[0] || null;
+  const r = analyzeHunt(L0, h, { owner, analysers: true, items });
+  const all = Object.entries(r.P).filter(([id, p]) => keepDefault(id, p)).map(([id]) => id);
+  if (!all.length) return null;
+  const span = win || (h ? [h.a, h.b] : null), tz = c.client.tzOffsetMin * 60, utc = span && span.map(t => t - tz);
+  const me = slug(owner), hit = (a, b) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > 0.5 * Math.min(a[1] - a[0], b[1] - b[0]);
+  const found = pred => (Object.entries(S.sessions).find(([, s]) => pred(s)) || [])[0] || '';
+  // la que sustituye a otra copiada a media caza se rehace en la misma sesión
+  const rep = found(s => (s.voz || []).length && s.voz.every(id => (c.replaces || []).includes(id)));
+  const merge = rep || (utc && found(s => s.players && s.players[me] && (s.utc ? hit(s.utc, utc) : (s.raws || []).some(rw => rw.a != null && hit([rw.a, rw.b], span))))) || '';
+  if (rep) { const o = S.sessions[rep]; for (const rw of o.raws || []) await deleteUpload(rw.up); S.sessions = Object.assign({}, S.sessions, { [rep]: { created: o.created, title: o.title, notes: o.notes, type: o.type } }); }
+  const prev = ((S.sessions[merge] || {}).players) || {};
+  const keep = new Set(all.filter(id => ownLog(r.P[id]) || !ownLog(prev[id])));
+  const g = guessHuntName(h || { top: Object.keys(r.kills || {}).slice(0, 3).map(k => k.toLowerCase()) });
+  const hunt = (g && !g.startsWith('Otra caza') ? g : '') || (c.claim && c.claim.respawn) || g;
+  const up = await storeUpload(items);
+  const sid = await saveResult(r, keep, {}, { date: span ? new Date(span[0] * 1000).toISOString().slice(0, 10) : c.receivedAt.slice(0, 10), hunt, notes: '', merge, type: 'caza', voz: c.id, utc,
+    raw: rawRef(up, h, r.ownerName || owner, items.some(isAna)) });
+  S.sessions = Object.assign({}, S.sessions, { [sid]: (await S.db.doc('sessions/' + sid).get()).data() });
+  const ch = S.chars[me];
+  if (ch && !ch.world && !c.player.char) await put('chars/' + me, S.chars[me] = Object.assign({}, ch, { world: c.player.world || '', guild: ch.guild || c.player.guild || '' }));
+  return sid;
+}
+async function vozImport() {
+  if (!isOwner() || !['chars', 'sessions', 'settings', 'creatures'].every(k => S.loaded[k])) return;
+  let n = 0, bad = 0;
+  for (;;) {
+    const q = await S.db.collection('vozin').where('pend', '==', 'si').orderBy('at', 'asc').limit(1).get();
+    if (!q.docs.length) break;
+    const d = q.docs[0], { hunt: c, at } = d.data();
+    try { const sid = await vozHunt(c); await put('vozin/' + d.id, { pend: 'no', at, sid: sid || null }); if (sid) n++; }
+    catch (e) { console.error(e); bad++; await put('vozin/' + d.id, { pend: 'error', at, error: String(e.message || e), hunt: c }); }
+  }
+  if (n || bad) toast(L(`Voz: ${n} ${n === 1 ? 'caza guardada' : 'cazas guardadas'}`, `Voz: ${n} ${n === 1 ? 'hunt' : 'hunts'} saved`) + (bad ? L(`, ${bad} con error`, `, ${bad} failed`) : ''));
+}
+// una sola pestaña a la vez
+let vozAt = 0;
+function vozSoon() {
+  if (!isOwner() || Date.now() - vozAt < 60000 || !['chars', 'sessions', 'settings', 'creatures'].every(k => S.loaded[k])) return;
+  vozAt = Date.now();
+  const go = () => vozImport().catch(e => { console.error(e); toast(L('No se pudieron leer las cazas de Voz', 'Could not read the hunts from Voz')); });
+  if (navigator.locks) navigator.locks.request('tl-voz', { ifAvailable: true }, k => k && go()); else go();
 }
 
 /* ================= SESIONES ================= */

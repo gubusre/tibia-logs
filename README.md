@@ -14,6 +14,8 @@ Web de análisis de cazas, ranking de habilidad y ranking de exp. No depende de 
 3. Secreto del repositorio: `SUPABASE_SECRET` (la clave secreta). La dirección va en `.github/workflows/exp.yml`.
 4. Función `supabase/functions/entrar-voz` (sin verificación de JWT: comprueba ella el pase) y la clave pública de Voz
    (`cazas-clave-publica.txt`) en `docs`: col `voz`, id `clave`, data `{"pem": "-----BEGIN PUBLIC KEY-----…"}`.
+   Función `supabase/functions/recibir-caza` (igual, sin JWT): recibe las cazas firmadas de Voz y las deja en `vozin`; la web
+   las convierte en sesiones cuando el dueño la abre.
 5. Repositorio público, Settings > Pages > Source: GitHub Actions.
 6. El dueño: crear su usuario en Authentication > Users (correo y contraseña) y
    `insert into duenos select id from auth.users where email = '…';`
