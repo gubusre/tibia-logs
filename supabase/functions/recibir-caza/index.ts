@@ -41,6 +41,8 @@ Deno.serve(async (req) => {
   try { ok = await signed(h); } catch { ok = false; }
   if (!ok) return say(401, { error: 'signature' });
   if (h.invalid) return say(200, { ok: true, skipped: h.invalid });
+  delete h.voice; // la web no los usa: no se guarda quién estaba en el canal
+  if (h.claim) delete h.claim.by;
   const { error } = await sb.from('docs').insert({ col: 'vozin', id: h.id, data: { pend: 'si', at: h.receivedAt, hunt: h } });
   if (error && error.code !== '23505') { console.error(error); return say(500, { error: 'save' }); } // 23505: ya la teníamos
   return say(200, { ok: true });
