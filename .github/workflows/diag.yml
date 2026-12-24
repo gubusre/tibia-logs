@@ -1,0 +1,16 @@
+name: Diagnóstico de la clave
+on:
+  push:
+    branches: [diagnostico-clave]
+permissions: {}
+jobs:
+  repo:
+    runs-on: ubuntu-latest
+    steps:
+      # solo dice sí o no: ningún valor llega al registro
+      - run: |
+          echo "nombre exacto: ${{ secrets.SUPABASE_SECRET != '' }}"
+          echo "en algun secreto: ${{ contains(toJSON(secrets), 'sb_secret_') }}"
+          echo "en variables: ${{ contains(toJSON(vars), 'sb_secret_') }}"
+          echo "variable con ese nombre: ${{ vars.SUPABASE_SECRET != '' }}"
+          echo "otros: ${{ secrets.SUPABASE_SECRET_KEY != '' }} ${{ secrets.SUPABASE_KEY != '' }} ${{ secrets.SUPABASE != '' }} ${{ secrets.SECRET != '' }} ${{ secrets.SUPABASE_SECRETS != '' }}"
