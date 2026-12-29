@@ -11,7 +11,7 @@ Web de análisis de cazas, ranking de habilidad y ranking de exp. No depende de 
 
 1. Proyecto en Supabase y ejecutar `sql/esquema.sql`.
 2. Poner la dirección y la clave pública en `web/config.js`.
-3. Secreto del repositorio: `SUPABASE_SECRET` (la clave secreta). La dirección va en `.github/workflows/exp.yml`.
+3. Secreto del repositorio: `SB_SECRET_` (la clave secreta). La dirección va en `.github/workflows/exp.yml`.
 4. Función `supabase/functions/entrar-voz` (sin verificación de JWT: comprueba ella el pase) y la clave pública de Voz
    (`cazas-clave-publica.txt`) en `docs`: col `voz`, id `clave`, data `{"pem": "-----BEGIN PUBLIC KEY-----…"}`.
    Función `supabase/functions/recibir-caza` (igual, sin JWT): recibe las cazas firmadas de Voz y las deja en `vozin`; la web
